@@ -15,7 +15,7 @@
 - [x] **T7:** Heater fail-safe: exact-0 readings, missing readings, jumps, ghost probes, failed "off", killed service (supervisor, 2026-11-30). Deployed at the owner's request; killed service and missing probe tested on the Pi.
 
 ## WAITING ON HARDWARE (supervisor moves these up)
-- OPEN 2026-11-30: owner reseats the probe contacts, fixes the Pi's supply (still 0x50005), puts the heater back through the relay on a 5 V 2 A+ wall adapter, then tests the probe wire unplugged, a power cut and the heater's own cutoffs.
+- OPEN 2026-11-30: Pi power wire replaced and probe reconnected (0x0 on a 5-minute check), Pi on Ethernet (Wi-Fi settings lost). Heater is plugged in directly with NO thermostat control and relay wires off. Still to do: owner wiggle-tests the probe, rewires the relay, puts the heater back through the relay on a 5 V 2 A+ wall adapter, then tests the probe wire unplugged, a power cut and the heater's own cutoffs.
 - DONE 2026-11-19: probe wired (GPIO 4, adapter board), `28-000000d3a8fa` reads ~15 °C on the Pi. SSH key login works for the supervisor.
 - DONE 2026-11-20: camera (imx219, V2.1) detected in the CAMERA slot; `rpicam-still` works. picamera2 not installed.
 - DONE 2026-11-20: relay bench test. GPIO 5, active-low confirmed (3 clicks), boot state HIGH = off. T6 page button verified on the Pi; relay goes off when the service stops. Not yet done: `gpio=5=op,dh` in config.txt (needs owner OK), PSU under-voltage (throttled=0x50005) to fix, USB load test.

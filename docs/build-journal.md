@@ -107,8 +107,12 @@ Changed in the code (on the Pi since 20:49 that evening):
 - The thermostat stays with one probe id, so a ghost cannot take over.
 - A failed "off" is retried, and the service switches the pin off if the program is killed.
 
-Tested on the Pi, with the heater off the relay: killing the program switched the pin off within about 1 s, and removing the probe in software switched it off within about 5 s. Both recovered by themselves. Not tested: pulling the real probe wire, and zeros from a bad contact (covered by unit tests only). The Pi still reports under-voltage (`throttled=0x50005`).
+Tested on the Pi, with the heater off the relay: killing the program switched the pin off within about 1 s, and removing the probe in software switched it off within about 5 s. Both recovered by themselves. Not tested: pulling the real probe wire, and zeros from a bad contact (covered by unit tests only). At that point the Pi still reported under-voltage (`throttled=0x50005`).
 
 None of this covers the whole Pi freezing with the relay on. The heater's own cutoffs still have to be tested.
 
 No photos of this step yet: the wire blocks still need one.
+
+Later that evening the Pi dropped off the network. Pulling its power at 20:52 had emptied both saved network files (0 bytes), so Wi-Fi was gone; program files and settings were intact. It now runs on Ethernet. Lesson: shut down from the page before unplugging. With the Pi's power wire replaced there were no under-voltage warnings in the first 5 minutes after boot, including 90 s of camera streaming (`throttled=0x0`; it was `0x50005`). The probe is reconnected and gave no dropouts in 90 s; it has not had a wiggle test.
+
+State at the end of the day: the heater is plugged straight into 5 V, with no thermostat control, and the relay wires are off. The water was about 20.2 °C at 22:00.
