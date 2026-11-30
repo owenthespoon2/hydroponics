@@ -106,6 +106,19 @@ def test_auto_off_fires_and_calls_off():
     assert r.status()["on"] is False
 
 
+def test_failed_auto_off_is_retried():
+    r, runner = make()
+    r.on()
+    runner.returncode = 1
+    FakeTimer.instances[-1].fn()
+    retry = FakeTimer.instances[-1]
+    assert retry.started and retry.interval == relay.RETRY_OFF_S
+    runner.returncode = 0
+    runner.calls.clear()
+    retry.fn()
+    assert runner.calls == [["pinctrl", "set", "5", "op", "dh"]]
+
+
 def test_failed_on_raises_and_stays_off():
     r, runner = make()
     runner.returncode = 1

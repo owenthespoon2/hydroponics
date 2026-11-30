@@ -9,6 +9,8 @@ import subprocess
 import threading
 import time
 
+RETRY_OFF_S = 5
+
 
 class Relay:
     def __init__(self, pin=5, active_low=True, max_on_s=600,
@@ -64,7 +66,12 @@ class Relay:
         try:
             self.off()
         except RuntimeError:
-            pass
+            with self._lock:  # the pin may still be on: keep trying
+                if self._on or self._timer is not None:
+                    return  # switched on again meanwhile: that timer is in charge
+                self._timer = self._timer_factory(RETRY_OFF_S, self._auto_off)
+                self._timer.daemon = True
+                self._timer.start()
 
     def status(self):
         with self._lock:

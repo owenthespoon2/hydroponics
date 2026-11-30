@@ -47,7 +47,8 @@ def read_c(probe_id, base=DEFAULT_BASE):
     milli = _milli_from_temperature(os.path.join(folder, "temperature"))
     if milli is None:
         milli = _milli_from_w1_slave(os.path.join(folder, "w1_slave"))
-    if milli is None or milli == POWER_ON_MILLI:
+    # A data line shorted or loose reads as all zero bits, which passes the CRC as exactly 0.
+    if milli is None or milli in (0, POWER_ON_MILLI):
         return None
     celsius = milli / 1000.0
     if not (MIN_C <= celsius <= MAX_C):

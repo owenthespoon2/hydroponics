@@ -4,10 +4,12 @@ Target and Auto on/off are saved in thermostat.json (survive restarts). Every ti
 control probe and switches the relay with hysteresis (on at target - ON_BELOW, off at
 target + OFF_ABOVE) and a minimum on/off time so the relay does not chatter.
 
-Fail-safe: heater OFF when the reading is missing, older than STALE_S, implausible
-(outside PLAUSIBLE_MIN..PLAUSIBLE_MAX) or above HARD_MAX_C. A fault always switches off at once,
-ignoring the minimum times. While heating, the relay's own max-on timer is refreshed every tick,
-so if this thread ever dies the relay still switches itself off. Standard library only.
+Fail-safe: heater OFF when the reading is missing, implausible (outside
+PLAUSIBLE_MIN..PLAUSIBLE_MAX), above HARD_MAX_C, or jumps more than MAX_JUMP_C from the last good
+one (believed only after it holds steady for CONFIRM_S). A fault always switches off at once,
+ignoring the minimum times, and a failed "off" is retried every tick. While heating, the relay's
+own max-on timer is refreshed every tick, so if this thread ever dies the relay still switches
+itself off. Standard library only.
 """
 import json
 import os
@@ -17,12 +19,14 @@ import time
 TARGET_MIN_C = 10.0
 TARGET_MAX_C = 32.0
 HARD_MAX_C = 35.0
-PLAUSIBLE_MIN_C = -5.0
+PLAUSIBLE_MIN_C = 1.0  # water in this room is never colder; a shorted probe reads 0
 PLAUSIBLE_MAX_C = 60.0
 ON_BELOW_C = 0.3
 OFF_ABOVE_C = 0.2
 MIN_SWITCH_S = 60
-STALE_S = 120
+MAX_JUMP_C = 3.0
+CONFIRM_S = 60
+CONFIRM_BAND_C = 1.0
 TICK_S = 5
 
 
@@ -49,13 +53,12 @@ def validate(patch, current):
 
 class Thermostat:
     def __init__(self, relay, read_temp, path=None, clock=time.monotonic,
-                 min_switch_s=MIN_SWITCH_S, stale_s=STALE_S):
+                 min_switch_s=MIN_SWITCH_S):
         self.relay = relay
         self.read_temp = read_temp  # () -> float or None
         self.path = path
         self.clock = clock
         self.min_switch_s = min_switch_s
-        self.stale_s = stale_s
         self._lock = threading.RLock()
         self.target_c = None
         self.auto = False
@@ -63,6 +66,9 @@ class Thermostat:
         self._temp = None
         self._temp_at = None
         self._fault = None
+        self._good = None  # last believed reading, the reference for jumps
+        self._candidate = None  # (value, first seen) of a jumped reading not yet believed
+        self._off_pending = False  # an "off" failed: the pin may still be on
         self._stop = threading.Event()
         self._load()
 
@@ -114,35 +120,50 @@ class Thermostat:
             else:
                 self.relay.off()
         except RuntimeError:
+            self._off_pending = True  # a failed on or off leaves the pin unknown: force it off
             return False
+        self._off_pending = False
         self._last_change = self.clock()
         return True
 
-    def _check(self, now):
-        """Return the fault text, or None when the reading is usable."""
-        if self._temp is None or self._temp_at is None:
+    def _check(self, t, now):
+        """Judge this tick's reading: the fault text, or None when it is usable."""
+        if t is None:
+            self._candidate = None
             return "no sensor reading"
-        if now - self._temp_at > self.stale_s:
-            return "sensor reading is stale"
-        if not PLAUSIBLE_MIN_C <= self._temp <= PLAUSIBLE_MAX_C:
+        if not PLAUSIBLE_MIN_C <= t <= PLAUSIBLE_MAX_C:
+            self._candidate = None
             return "sensor reading is implausible"
-        if self._temp >= HARD_MAX_C:
+        if t >= HARD_MAX_C:
+            self._candidate = None
             return "water above the hard maximum"
+        if self._good is not None and abs(t - self._good) > MAX_JUMP_C:
+            if self._candidate is None or abs(t - self._candidate[0]) > CONFIRM_BAND_C:
+                self._candidate = (t, now)
+            if now - self._candidate[1] < CONFIRM_S:
+                return "sensor reading jumped"
+        self._good, self._candidate = t, None
         return None
 
     def tick(self):
         with self._lock:
-            now = self.clock()
+            if self._off_pending:
+                self._switch(False)
             try:
                 t = self.read_temp()
             except Exception:  # noqa: BLE001 - sensor trouble is a fault, not a crash
                 t = None
+            now = self.clock()
             if isinstance(t, (int, float)) and not isinstance(t, bool):
-                self._temp, self._temp_at = float(t), now
+                t = float(t)
+                self._temp, self._temp_at = t, now
+            else:
+                t = None
+            fault = self._check(t, now)
             if not self.auto:
                 self._fault = None
                 return
-            self._fault = self._check(now)
+            self._fault = fault
             heating = self.relay.status().get("on") is True
             if self._fault:
                 if heating:
@@ -161,7 +182,7 @@ class Thermostat:
         try:
             self.relay.on()  # re-arms the relay's max-on timer; does not count as a switch
         except RuntimeError:
-            pass
+            self._off_pending = True  # the relay timer is gone and the pin may be on
 
     def status(self):
         with self._lock:

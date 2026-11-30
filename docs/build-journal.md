@@ -92,3 +92,27 @@ Tests:
 - A **Relay 1** button on the live view page (T6, Sonnet): red when on, a 10-minute auto-off countdown, and the relay turns off when the page service stops, even mid-test (checked by stopping the service with the relay on).
 
 To do: fix the Pi's power supply (it reports under-voltage), add `gpio=5=op,dh` to `config.txt` as a second boot-safety layer, a USB load test through NO/COM, then the heater.
+
+---
+
+## 2026-11-30: False probe readings, safer heater code, off the breadboard
+
+The heater had been running through a breadboard since 24 November. With the relay commanded on almost all the time, the water only held about 16 to 18 °C against a 21 °C target. Plugged straight into 5 V it rose from 16.75 to 18 °C in about an hour. The heater leads were then moved from the breadboard to wire blocks, fed from a battery bank showing 5 to 6 W. Whether that setup warms the water better is not known yet.
+
+The log also showed a fault on 26 November, 14:54 to 15:40: the probe kept dropping out and reading exactly 0 °C, and a ghost probe appeared with an id one bit away from the real one. Both point to a bad 1-Wire contact (check the probe's screw terminals and jumpers). The thermostat believed the zeros and kept heating.
+
+Changed in the code (on the Pi since 20:49 that evening):
+- Exactly 0 °C counts as no reading, and a missing reading turns the heater off at once (it used to wait 2 minutes).
+- A jump of more than 3 °C is not believed until it holds steady for 60 s.
+- The thermostat stays with one probe id, so a ghost cannot take over.
+- A failed "off" is retried, and the service switches the pin off if the program is killed.
+
+Tested on the Pi, with the heater off the relay: killing the program switched the pin off within about 1 s, and removing the probe in software switched it off within about 5 s. Both recovered by themselves. Not tested: pulling the real probe wire, and zeros from a bad contact (covered by unit tests only). At that point the Pi still reported under-voltage (`throttled=0x50005`).
+
+None of this covers the whole Pi freezing with the relay on. The heater's own cutoffs still have to be tested.
+
+No photos of this step yet: the wire blocks still need one.
+
+Later that evening the Pi dropped off the network. Pulling its power at 20:52 had emptied both saved network files (0 bytes), so Wi-Fi was gone; program files and settings were intact. It now runs on Ethernet. Lesson: shut down from the page before unplugging. With the Pi's power wire replaced there were no under-voltage warnings in the first 5 minutes after boot, including 90 s of camera streaming (`throttled=0x0`; it was `0x50005`). The probe is reconnected and gave no dropouts in 90 s; it has not had a wiggle test.
+
+State at the end of the day: the heater is plugged straight into 5 V, with no thermostat control, and the relay wires are off. The water was about 20.2 °C at 22:00.

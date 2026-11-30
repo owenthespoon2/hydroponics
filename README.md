@@ -11,7 +11,7 @@ _Latest photo: 2026-11-29 12:00 JST_
 <!-- status:end -->
 
 <!-- build:start -->
-**Latest build step (2026-11-20): relay wired and working.** The 2-channel relay module is wired to the Pi (control on GPIO 5, active-low, off at boot). It clicks on and off from a button on the Pi's live camera page, switches itself off after 10 minutes, and turns off if the page stops. Next: a USB load test, then the heater. Every step so far: [build journal](docs/build-journal.md).
+**Latest build step (2026-11-30): heater off the breadboard, safer thermostat code.** The heater leads moved from a breadboard to wire blocks, and the Pi now runs code that switches the heater off on missing or false probe readings. Every step so far, and what is still untested, is in the [build journal](docs/build-journal.md) (photo: the relay on 20 November).
 
 ![Relay wired to the Pi](docs/images/2026-11-20-relay-wired.jpg)
 <!-- build:end -->
@@ -40,7 +40,7 @@ hydroponics/
 │   └── wiring-diagrams.md    # Pi, probe, relay, heater wiring and safety rules
 ├── hardware/             # CAD and printed parts (future)
 ├── firmware/             # Pi code: probe reader, live camera view
-└── data/                 # sensor readings (future, not created yet)
+└── data/                 # sensor readings (5-minute rows, auto-synced)
 ```
 
 ## Roadmap
@@ -48,11 +48,11 @@ hydroponics/
 **Now (November 2026)**
 - [x] Gather the jar, sponges, Hyponica A and B, and grow lamp
 - [x] Choose seed: tomato (Premium Ruby). The basil packet was mouldy.
-- [ ] Sow the tomato seeds in the sponge and set up the jar
+- [x] Sow the tomato seeds in the sponge and set up the jar (first tomato sprout: about 2026-11-29)
 - [ ] One photo and a short note every day
 
 **Before 14 December 2026: heating project** (details and milestones in [docs/heating-project.md](docs/heating-project.md))
-- [ ] DS18B20 probe reading on a Raspberry Pi
+- [x] DS18B20 probe reading on a Raspberry Pi
 - [ ] Relay and 5 V USB heater switched by a thermostat script with hysteresis and a watchdog
 - [ ] 7-day soak test in the real setup
 - [ ] Remote check (Tailscale) and a camera photo working from outside the house
@@ -60,7 +60,7 @@ hydroponics/
 **Later**
 - [ ] Move the tomato to a larger reservoir if it thrives
 - [ ] More crops: basil again, then peppers, green beans, rosemary
-- [ ] Sensor data logged to `data/` and shown on the website
+- [x] Sensor data logged to `data/` and shown on the website
 - [ ] Active systems (air stone, recirculating) with ESP32 nodes
 
 ## Current setup (Run 1)
@@ -71,4 +71,4 @@ hydroponics/
 | System | Kratky jar, 1.3 L, sponge medium |
 | Nutrients | Hyponica liquid fertiliser A and B |
 | Light | Grow lamp |
-| Heating | None yet (in progress) |
+| Heating | 10 W 5 V USB heater with a Pi thermostat (being proven, not yet safe to leave alone) |

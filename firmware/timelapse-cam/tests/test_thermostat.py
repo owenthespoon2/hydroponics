@@ -76,21 +76,69 @@ def test_missing_implausible_or_too_hot_switches_off_at_once(bad):
     r.step(5, None)
     r.temp = bad
     r.step(5)
-    if bad is None:
-        r.step(130)  # reading becomes stale
     assert not r.relay.is_on
     assert r.t.status()["state"] == "fault"
 
 
-def test_stale_reading_is_a_fault():
-    r = Rig(temp=21.0)
-    r.t.configure({"target_c": 22.0, "auto": True})
-    r.temp = None
-    r.step(100)
-    assert r.relay.is_on  # last reading still fresh enough
-    r.step(30)
+def test_replay_of_flickering_probe_never_heats_on_a_bad_reading():
+    """The 26 Nov 2026 fault: real readings mixed with exact zeros and gaps."""
+    r = Rig(temp=16.4)
+    r.t.configure({"target_c": 21.0, "auto": True})
+    for bad in (0.0, None, 0.0, 0.0, None):
+        for _ in range(24):  # two minutes of each
+            r.step(5)
+            r.temp = bad
+            r.step(5)
+            assert not r.relay.is_on
+        r.step(70, 16.4)
+        assert r.relay.is_on  # recovers with a good reading
+
+
+def test_jump_is_a_fault_until_it_holds_steady():
+    r = Rig(temp=16.0)
+    r.t.configure({"target_c": 21.0, "auto": True})
+    r.step(5, 8.0)
     assert not r.relay.is_on
-    assert "stale" in r.t.status()["fault"]
+    assert "jumped" in r.t.status()["fault"]
+    r.step(59)
+    assert not r.relay.is_on
+    r.step(5)
+    assert r.relay.is_on  # steady for 60 s: believed
+
+
+def test_wandering_jump_is_never_believed():
+    r = Rig(temp=16.0)
+    r.t.configure({"target_c": 21.0, "auto": True})
+    for i in range(40):
+        r.step(50, 5.0 if i % 2 else 9.0)
+        assert not r.relay.is_on
+
+
+def test_failed_off_is_retried_every_tick():
+    r = Rig(temp=20.0)
+    pin = {"on": False, "fail": 0}
+
+    class FlakyRelay(FakeRelay):  # like relay.Relay: a failed off still reads as off
+        def on(self):
+            super().on()
+            pin["on"] = True
+
+        def off(self):
+            super().off()
+            if pin["fail"]:
+                pin["fail"] -= 1
+                raise RuntimeError("pinctrl failed")
+            pin["on"] = False
+
+    r.relay = r.t.relay = FlakyRelay()
+    r.t.configure({"target_c": 22.0, "auto": True})
+    pin["fail"] = 2
+    r.temp = None
+    r.step(5)
+    r.step(5)
+    assert pin["on"]
+    r.step(5)
+    assert not pin["on"]
 
 
 def test_target_and_auto_persist(tmp_path):
@@ -133,6 +181,21 @@ def test_watchdog_refreshed_while_heating():
     before = r.relay.on_calls
     r.step(5)
     assert r.relay.on_calls == before + 1
+
+
+def test_failed_watchdog_refresh_forces_off():
+    r = Rig(temp=20.0)
+    r.t.configure({"target_c": 22.0, "auto": True})
+
+    def broken():
+        raise RuntimeError("pinctrl failed")
+
+    r.relay.on = broken
+    offs = []
+    r.relay.off = lambda: offs.append(1)
+    r.step(5)
+    r.step(5)
+    assert offs
 
 
 class FakeLog:
