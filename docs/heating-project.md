@@ -25,7 +25,7 @@ A Raspberry Pi reads a DS18B20 waterproof probe in a water bath around the jar a
 2. **Wi-Fi drops for hours.** The thermostat must keep working with no network.
 3. **Power cut and return.** Everything should come back on its own and not stay stuck off or on.
 4. **Water evaporates.** A heater out of water must shut off safely. The bath cover reduces evaporation and the bath depth rule stops floating jars.
-5. **Probe falls out of the water or fails.** The script should turn the heater off on an impossible reading, not on. It did not on 2026-11-26 (read 0 °C, kept heating). Fixed in code 2026-11-30: deploy it, then test by unplugging the probe.
+5. **Probe falls out of the water or fails.** The script should turn the heater off on an impossible reading, not on. It did not on 2026-11-26 (read 0 °C, kept heating). Fixed and deployed 2026-11-30. A probe removed in software switched it off; still test by unplugging the real one.
 6. **Supply cannot carry on.** A battery bank runs flat within hours and may switch itself off when the relay opens, then not come back. Use a wall adapter rated 5 V, 2 A or more for the soak test and the trip.
 
 ## Fallback if the heater is not ready

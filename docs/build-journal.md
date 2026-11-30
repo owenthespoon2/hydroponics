@@ -101,11 +101,13 @@ The heater had been running through a breadboard since 24 November. With the rel
 
 The log also showed a fault on 26 November, 14:54 to 15:40: the probe kept dropping out and reading exactly 0 °C, and a ghost probe appeared with an id one bit away from the real one. Both point to a bad 1-Wire contact (check the probe's screw terminals and jumpers). The thermostat believed the zeros and kept heating.
 
-Changed in the code (**not yet on the Pi**):
+Changed in the code (on the Pi since 20:49 that evening):
 - Exactly 0 °C counts as no reading, and a missing reading turns the heater off at once (it used to wait 2 minutes).
 - A jump of more than 3 °C is not believed until it holds steady for 60 s.
 - The thermostat stays with one probe id, so a ghost cannot take over.
 - A failed "off" is retried, and the service switches the pin off if the program is killed.
+
+Tested on the Pi, with the heater off the relay: killing the program switched the pin off within about 1 s, and removing the probe in software switched it off within about 5 s. Both recovered by themselves. Not tested: pulling the real probe wire, and zeros from a bad contact (covered by unit tests only). The Pi still reports under-voltage (`throttled=0x50005`).
 
 None of this covers the whole Pi freezing with the relay on. The heater's own cutoffs still have to be tested.
 

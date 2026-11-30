@@ -11,7 +11,7 @@ _Latest photo: 2026-11-29 12:00 JST_
 <!-- status:end -->
 
 <!-- build:start -->
-**Latest build step (2026-11-30): heater off the breadboard, safer thermostat code.** The heater leads moved from a breadboard to wire blocks, and false probe readings can no longer keep the heater on once the new code is put on the Pi. Every step so far, and what is still untested, is in the [build journal](docs/build-journal.md) (photo: the relay on 20 November).
+**Latest build step (2026-11-30): heater off the breadboard, safer thermostat code.** The heater leads moved from a breadboard to wire blocks, and the Pi now runs code that switches the heater off on missing or false probe readings. Every step so far, and what is still untested, is in the [build journal](docs/build-journal.md) (photo: the relay on 20 November).
 
 ![Relay wired to the Pi](docs/images/2026-11-20-relay-wired.jpg)
 <!-- build:end -->
