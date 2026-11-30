@@ -65,6 +65,8 @@ def parse_args(argv=None):
                     help="relay is ON when the pin is HIGH (default: active-low)")
     ap.add_argument("--relay-max-on", type=int, default=600,
                     help="seconds before the relay switches itself off")
+    ap.add_argument("--control-probe", default=None,
+                    help="probe id the thermostat uses (default: the only probe found)")
     return ap.parse_args(argv)
 
 
@@ -80,12 +82,22 @@ def apply_cli(values, args):
     return values
 
 
+control_probe = None  # --control-probe, or the first lone probe seen
+
+
 def control_temp():
-    """Water temperature of the control probe (first probe id), or None."""
+    """Water temperature of the control probe, or None.
+
+    Pinned to one id: a bad 1-Wire contact can invent ghost probes, and they must never take
+    over. With several probes and none pinned, returns None (heater stays off).
+    """
+    global control_probe
     probes = read_probes()
-    for pid in sorted(probes):
-        return probes[pid]
-    return None
+    if control_probe is None and len(probes) == 1:
+        pid, value = next(iter(probes.items()))
+        if value is not None:
+            control_probe = pid
+    return probes.get(control_probe)
 
 
 def split_jpegs(buffer):
@@ -464,8 +476,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global relay_ctl, readings, thermo, sampler
+    global relay_ctl, readings, thermo, sampler, control_probe
     args = parse_args()
+    control_probe = args.control_probe
     settings.update(apply_cli(camera_settings.load(SETTINGS_PATH), args))
     camera.cmd = build_rpicam_cmd(settings)
     try:

@@ -52,6 +52,11 @@ def test_power_on_value(tmp_path):
     assert ds18b20.read_c(PID, str(tmp_path)) is None
 
 
+def test_exact_zero_is_a_dead_line(tmp_path):
+    make(tmp_path, temperature="0\n")
+    assert ds18b20.read_c(PID, str(tmp_path)) is None
+
+
 def test_missing_probe(tmp_path):
     assert ds18b20.read_c(PID, str(tmp_path)) is None
 

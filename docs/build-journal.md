@@ -92,3 +92,21 @@ Tests:
 - A **Relay 1** button on the live view page (T6, Sonnet): red when on, a 10-minute auto-off countdown, and the relay turns off when the page service stops, even mid-test (checked by stopping the service with the relay on).
 
 To do: fix the Pi's power supply (it reports under-voltage), add `gpio=5=op,dh` to `config.txt` as a second boot-safety layer, a USB load test through NO/COM, then the heater.
+
+---
+
+## 2026-11-30: False probe readings, safer heater code, off the breadboard
+
+The heater had been running through a breadboard since 24 November. With the relay commanded on almost all the time, the water only held about 16 to 18 °C against a 21 °C target. Plugged straight into 5 V it rose from 16.75 to 18 °C in about an hour. The heater leads were then moved from the breadboard to wire blocks, fed from a battery bank showing 5 to 6 W. Whether that setup warms the water better is not known yet.
+
+The log also showed a fault on 26 November, 14:54 to 15:40: the probe kept dropping out and reading exactly 0 °C, and a ghost probe appeared with an id one bit away from the real one. Both point to a bad 1-Wire contact (check the probe's screw terminals and jumpers). The thermostat believed the zeros and kept heating.
+
+Changed in the code (**not yet on the Pi**):
+- Exactly 0 °C counts as no reading, and a missing reading turns the heater off at once (it used to wait 2 minutes).
+- A jump of more than 3 °C is not believed until it holds steady for 60 s.
+- The thermostat stays with one probe id, so a ghost cannot take over.
+- A failed "off" is retried, and the service switches the pin off if the program is killed.
+
+None of this covers the whole Pi freezing with the relay on. The heater's own cutoffs still have to be tested.
+
+No photos of this step yet: the wire blocks still need one.

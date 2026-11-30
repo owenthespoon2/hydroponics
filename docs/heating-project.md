@@ -10,7 +10,7 @@ A Raspberry Pi reads a DS18B20 waterproof probe in a water bath around the jar a
 ## Proposed milestones (working back from the 14th, adjust freely)
 | Target | Milestone | Done |
 | :--- | :--- | :--- |
-| 2026-11-26 | Probe reads correctly on the Pi (1-Wire enabled); temperature logged | [ ] |
+| 2026-11-26 | Probe reads correctly on the Pi (1-Wire enabled); temperature logged | [x] (loose contact on 26 Nov, still to fix) |
 | 2026-12-01 | Relay and heater tested on the bench in a bucket of water, with the Pi switching it | [ ] |
 | 2026-12-05 | Thermostat script running as a service: hysteresis, max-runtime watchdog, restarts on boot | [ ] |
 | 2026-12-06 | Real setup running with the plant: bath, jar, cover, heater, probe | [ ] |
@@ -25,7 +25,8 @@ A Raspberry Pi reads a DS18B20 waterproof probe in a water bath around the jar a
 2. **Wi-Fi drops for hours.** The thermostat must keep working with no network.
 3. **Power cut and return.** Everything should come back on its own and not stay stuck off or on.
 4. **Water evaporates.** A heater out of water must shut off safely. The bath cover reduces evaporation and the bath depth rule stops floating jars.
-5. **Probe falls out of the water or fails.** The script should turn the heater off on an impossible reading, not on.
+5. **Probe falls out of the water or fails.** The script should turn the heater off on an impossible reading, not on. It did not on 2026-11-26 (read 0 °C, kept heating). Fixed in code 2026-11-30: deploy it, then test by unplugging the probe.
+6. **Supply cannot carry on.** A battery bank runs flat within hours and may switch itself off when the relay opens, then not come back. Use a wall adapter rated 5 V, 2 A or more for the soak test and the trip.
 
 ## Fallback if the heater is not ready
 Decide by 2026-12-10. Options: pause the run before leaving, move it somewhere warmer, or ask someone to check in. Write down which was chosen and why in the log.

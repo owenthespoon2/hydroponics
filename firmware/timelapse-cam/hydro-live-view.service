@@ -12,6 +12,8 @@ Wants=network-online.target
 User=spoon
 WorkingDirectory=/home/spoon/hydroponics/timelapse-cam
 ExecStart=/usr/bin/python3 /home/spoon/hydroponics/timelapse-cam/live_view.py
+# Heater off however the program ended, even killed (relay In1 on GPIO 5, active-low: HIGH = off).
+ExecStopPost=/usr/bin/pinctrl set 5 op dh
 Restart=on-failure
 RestartSec=5
 
