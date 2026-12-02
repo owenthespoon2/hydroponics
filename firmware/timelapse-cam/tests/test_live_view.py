@@ -125,4 +125,22 @@ def test_temp_endpoint(tmp_path, monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
-    assert data == {"probes": {"28-000000000001": 21.5, "28-000000000002": None}}
+    assert data["probes"] == {"28-000000000001": 21.5, "28-000000000002": None}
+    assert isinstance(data.get("health", {}), dict)
+
+
+def test_read_health(tmp_path):
+    (tmp_path / "uptime").write_text("183400.55 1234.0\n")
+    th = tmp_path / "temp"
+    th.write_text("52300\n")
+    live_view._health_cache = (0.0, {})
+    h = live_view.read_health(now=100.0, proc=str(tmp_path), thermal=str(th))
+    assert h["cpuTempC"] == 52.3 and h["uptimeSec"] == 183400
+    assert 0 <= h["diskUsedPct"] <= 100
+
+
+def test_read_health_never_raises(tmp_path):
+    live_view._health_cache = (0.0, {})
+    h = live_view.read_health(now=100.0, proc=str(tmp_path / "x"),
+                              thermal=str(tmp_path / "y"), root=str(tmp_path / "z"))
+    assert h == {}

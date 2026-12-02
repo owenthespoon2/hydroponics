@@ -115,6 +115,36 @@ def split_jpegs(buffer):
         buffer = buffer[end + 2:]
 
 
+_health_cache = (0.0, {})
+
+
+def read_health(now=None, proc="/proc", thermal="/sys/class/thermal/thermal_zone0/temp",
+                root="/", ttl=10.0):
+    """Disk used %, CPU temp C, uptime s for the Hub. Cached; never raises; omits failed fields."""
+    global _health_cache
+    now = time.monotonic() if now is None else now
+    if _health_cache[1] and now - _health_cache[0] < ttl:
+        return _health_cache[1]
+    out = {}
+    try:
+        du = __import__("shutil").disk_usage(root)
+        out["diskUsedPct"] = round(du.used * 100.0 / du.total, 1)
+    except Exception:
+        pass
+    try:
+        with open(thermal) as f:
+            out["cpuTempC"] = round(int(f.read().strip()) / 1000.0, 1)
+    except Exception:
+        pass
+    try:
+        with open(os.path.join(proc, "uptime")) as f:
+            out["uptimeSec"] = int(float(f.read().split()[0]))
+    except Exception:
+        pass
+    _health_cache = (now, out)
+    return out
+
+
 def read_probes(base=None):
     """Return {probe_id: celsius or None}."""
     if ds18b20 is None:
@@ -307,7 +337,12 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/readings":
             self._readings()
         elif path == "/temp":
-            body = json.dumps({"probes": read_probes()}).encode()
+            data = {"probes": read_probes()}
+            try:
+                data["health"] = read_health()
+            except Exception:
+                pass
+            body = json.dumps(data).encode()
             self._send(200, "application/json", body)
         elif path == "/stream":
             self._stream()
