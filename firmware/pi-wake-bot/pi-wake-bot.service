@@ -1,0 +1,19 @@
+# systemd unit for the Pi wake bot. Install on the Pi:
+#   sudo cp pi-wake-bot.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now pi-wake-bot
+# Logs: journalctl -u pi-wake-bot -f   (events only, never message text)
+[Unit]
+Description=Pi wake bot (Telegram /wake and /note)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=spoon
+EnvironmentFile=/etc/pi-wake-bot.env
+WorkingDirectory=/home/spoon/hydroponics/pi-wake-bot
+ExecStart=/usr/bin/python3 /home/spoon/hydroponics/pi-wake-bot/wake_bot.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
