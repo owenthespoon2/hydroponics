@@ -25,6 +25,11 @@ POLL_EVERY_S = 5
 NOTE_MAX_CHARS = 2000
 QUEUE_MAX = 200
 CB_YES, CB_NO = "w:yes", "w:no"
+BOT_COMMANDS = [
+    ("wake", "Wake the PC from sleep or off"),
+    ("note", "Save a note for the Hub"),
+    ("status", "Show PC / Hub / note status"),
+]
 
 
 # ---------- magic packet ----------
@@ -228,6 +233,33 @@ def hub_up(url, opener=urllib.request.urlopen):
         return False
 
 
+def pc_awake(ip):
+    """True while the host's NIC is powered and its OS is awake, independent of
+    Windows Firewall (which blocks ICMP echo but never ARP). Sends a probe UDP
+    datagram to force a neighbour refresh, then reads /proc/net/arp for a
+    completed (0x2) entry. A sleeping (S3) or off host answers no ARP, so this
+    turns False; detection can lag ~40 s after sleep while the kernel still
+    trusts the stale entry."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.sendto(b"", (ip, 9))
+        finally:
+            s.close()
+    except OSError:
+        pass
+    time.sleep(0.3)
+    try:
+        with open("/proc/net/arp") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 4 and parts[0] == ip and int(parts[2], 16) & 0x2:
+                    return True
+    except OSError:
+        pass
+    return False
+
+
 def pi_uptime(path="/proc/uptime"):
     try:
         with open(path) as f:
@@ -249,8 +281,8 @@ class TelegramApi:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode())
 
-    def get_updates(self, offset):
-        return self.call("getUpdates", {"offset": offset, "timeout": 30, "allowed_updates": ["message", "callback_query"]}, 40)["result"]
+    def get_updates(self, offset, timeout=30):
+        return self.call("getUpdates", {"offset": offset, "timeout": timeout, "allowed_updates": ["message", "callback_query"]}, 40)["result"]
 
     def send(self, chat_id, text, buttons=None):
         p = {"chat_id": chat_id, "text": text}
@@ -264,12 +296,17 @@ class TelegramApi:
     def answer(self, callback_id):
         self.call("answerCallbackQuery", {"callback_query_id": callback_id})
 
+    def set_commands(self, commands):
+        """Publish the "/" menu (a list of (command, description) pairs)."""
+        self.call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in commands]})
+
 
 class WakeBot:
     def __init__(self, api, owner_id, queue, limiter, send_packet, ping_fn, hub_fn,
-                 now=time.time, sleep=time.sleep, uptime=pi_uptime, wait_s=WAIT_FOR_HUB_S):
+                 awake_fn=None, now=time.time, sleep=time.sleep, uptime=pi_uptime, wait_s=WAIT_FOR_HUB_S):
         self.api, self.owner_id, self.queue, self.limiter = api, owner_id, queue, limiter
         self.send_packet, self.ping, self.hub_up = send_packet, ping_fn, hub_fn
+        self.awake = awake_fn or (lambda: False)
         self.now, self.sleep, self.uptime, self.wait_s = now, sleep, uptime, wait_s
 
     def handle_update(self, update):
@@ -308,6 +345,10 @@ class WakeBot:
     def ping_pc(self):
         return self.ping()
 
+    def register_commands(self):
+        """Publish our "/" menu. Called only while this bot owns the token (PC down)."""
+        self.api.set_commands(BOT_COMMANDS)
+
     def _callback(self, cb):
         chat = cb["message"]["chat"]["id"]
         mid = cb["message"]["message_id"]
@@ -337,11 +378,37 @@ class WakeBot:
         self.api.edit(chat, mid, "No answer - check WoL settings.")
         return "no-answer"
 
+    def _fast_forward(self):
+        """Offset of the OLDEST unconfirmed update (or 0). getUpdates(0) returns
+        the earliest update the website bot had not yet confirmed and leaves it
+        unread, so a /wake sent while the PC was falling asleep is NOT dropped;
+        empty queue -> 0. Never -1: that would silently consume a pending /wake."""
+        try:
+            oldest = self.api.get_updates(0, timeout=2)
+        except Exception:
+            return 0
+        return oldest[0]["update_id"] if oldest else 0
+
     def run(self):
-        offset = 0
+        # FAILOVER: this bot and the website bot (on the PC) share ONE Telegram
+        # token. Two long-pollers on one token race over the offset, so we only
+        # poll while the PC is down; while it is up we stand down and never touch
+        # getUpdates. The website bot owns the offset whenever the PC can host it.
+        offset = None
         while True:
+            if self.hub_up() or self.awake() or self.ping_pc():
+                offset = None  # reset: next take-over fast-forwards past old updates
+                self.sleep(15)
+                continue
+            if offset is None:
+                offset = self._fast_forward()
+                try:
+                    self.register_commands()
+                    print("commands: registered", flush=True)
+                except Exception as e:
+                    print("commands error:", type(e).__name__, flush=True)
             try:
-                for u in self.api.get_updates(offset):
+                for u in self.api.get_updates(offset, timeout=10):
                     offset = u["update_id"] + 1
                     try:
                         # Wake waits block this loop on purpose: one wake at a time.
@@ -350,7 +417,7 @@ class WakeBot:
                         print("error:", type(e).__name__, flush=True)
             except Exception as e:
                 print("poll error:", type(e).__name__, flush=True)
-                time.sleep(10)
+                time.sleep(5)
 
 
 def main():
@@ -366,7 +433,8 @@ def main():
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     bot = WakeBot(TelegramApi(env["WAKE_BOT_TOKEN"]), env["WAKE_OWNER_CHAT_ID"], queue,
                   RateLimiter(os.path.join(data_dir, "wakes.json")),
-                  lambda: send_magic_packet(mac, bcast), lambda: ping(host), lambda: hub_up(hub_url))
+                  lambda: send_magic_packet(mac, bcast), lambda: ping(host), lambda: hub_up(hub_url),
+                  lambda: pc_awake(host))
     bot.run()
 
 

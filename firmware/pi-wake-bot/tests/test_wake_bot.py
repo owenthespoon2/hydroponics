@@ -12,6 +12,10 @@ MAC = "AA:BB:CC:DD:EE:FF"
 class FakeApi:
     def __init__(self):
         self.sent, self.edits, self.answers = [], [], []
+        self.commands = None
+
+    def set_commands(self, commands):
+        self.commands = commands
 
     def send(self, chat, text, buttons=None):
         self.sent.append((chat, text, buttons))
@@ -152,6 +156,33 @@ def test_no_answer(tmp_path):
     assert len(packets) == 1 and "check WoL" in api.edits[-1]
 
 
+def test_fast_forward(tmp_path):
+    class FfApi:
+        def __init__(self, results):
+            self.results, self.calls = list(results), []
+
+        def get_updates(self, offset, timeout=30):
+            self.calls.append(offset)
+            return self.results.pop(0) if self.results else []
+
+    bot, _, _, _ = make(tmp_path)
+    bot.api = FfApi([[{"update_id": 42}, {"update_id": 43}]])
+    assert bot._fast_forward() == 42  # oldest unconfirmed, not skipped
+    assert bot.api.calls == [0]
+
+    bot2, _, _, _ = make(tmp_path)
+    bot2.api = FfApi([[]])
+    assert bot2._fast_forward() == 0
+
+    class Boom:
+        def get_updates(self, offset, timeout=30):
+            raise RuntimeError("boom")
+
+    bot3, _, _, _ = make(tmp_path)
+    bot3.api = Boom()
+    assert bot3._fast_forward() == 0
+
+
 def test_note_and_status(tmp_path):
     bot, api, _, _ = make(tmp_path, hub_after=None)
     assert bot.handle_update(msg("/note ask Alex")) == "note"
@@ -159,3 +190,11 @@ def test_note_and_status(tmp_path):
     assert bot.handle_update(msg("/note")) == "note-refused"
     bot.handle_update(msg("/status"))
     assert api.sent[-1][1] == "PC: off\nHub: down\nNotes waiting: 1\nPi uptime: 1d 2h 3m"
+
+
+def test_register_commands(tmp_path):
+    bot, api, _, _ = make(tmp_path)
+    bot.register_commands()
+    assert api.commands == wb.BOT_COMMANDS
+    assert [c[0] for c in api.commands] == ["wake", "note", "status"]
+    assert all(c[1] for c in api.commands)  # every command has a description
